@@ -66,7 +66,8 @@ There are two areas in the codebase that are a bit hacky:
 I used Gemini to assist with generating the boilerplate Pandas data wrangling and learning the Streamlit components. I specifically stepped in to design the UX and progressive disclosure of the dashboard, ensuring it wasn't just a data dump, but a clean UI that allowed users to understand the KPIs at a glance and drill down into the anomalies. I also had to regularly override the AI to pace the workflow; I forced it to stop rushing into code generation before the overarching strategy, logic, and exact data requirements were fully clarified and locked in.
 
 Later cleanup (Nov 2026, with Claude Code): logic moved into `ledger.py` with tests, unknown currencies now flagged
-instead of counting as $0, dependencies pinned, and the challenge's brief and answer sheets removed from the repo.
+instead of counting as $0, dependencies pinned, and the challenge's brief and answer sheets removed from the repo. Tables hide pandas'
+row numbers and the breakdown table fits a phone screen (Nov 27).
 
 ## License
 MIT. See `LICENSE`. The data file is Frontier Commons' sample data and is not covered by the license.
