@@ -93,16 +93,16 @@ st.markdown(
 )
 
 leakage_data = {
-    "Exclusion Reason": ["Lapsed (No Recent Gift)", "Paused Status", "Past End Date", "Unparseable Data"],
-    "Pledge Count": [summary.lapsed, summary.paused, summary.past_end, summary.unparseable],
-    "Unrealized Value (USD)": [
+    "Reason": ["Lapsed (No Recent Gift)", "Paused Status", "Past End Date", "Unparseable Data"],
+    "Pledges": [summary.lapsed, summary.paused, summary.past_end, summary.unparseable],
+    "Lost per month (USD)": [
         summary.lapsed_value,
         summary.paused_value,
         summary.past_end_value,
         0,  # Unparseable records have no mathable value
     ],
 }
-st.dataframe(pd.DataFrame(leakage_data).style.format({"Unrealized Value (USD)": "${:,.2f}"}), width="stretch")
+st.dataframe(pd.DataFrame(leakage_data).style.format({"Lost per month (USD)": "${:,.2f}"}), width="stretch", hide_index=True)
 
 # TIER 4: DRILL-DOWN INVESTIGATION VIEWS
 st.write("### 🔬 Investigate Anomalies")
@@ -110,37 +110,37 @@ st.markdown("Expand the sections below to see the exact rows triggering these st
 
 with st.expander(f"View {plural(summary.included, 'Included Pledge')} (Valid Support)"):
     st.markdown("These pledges are active, parseable, have not passed their end date, and have a recent gift according to their frequency rules.")
-    st.dataframe(df[df['is_included']][['pledge_id', 'donor_name', 'amount', 'currency', 'frequency', 'monthly_usd', 'days_since_gift']], width="stretch")
+    st.dataframe(df[df['is_included']][['pledge_id', 'donor_name', 'amount', 'currency', 'frequency', 'monthly_usd', 'days_since_gift']], width="stretch", hide_index=True)
 
 with st.expander(f"View {plural(summary.lapsed, 'Lapsed Pledge')} (No Recent Gift)"):
     st.markdown("These pledges are technically active, but haven't given a gift within their expected frequency window.")
-    st.dataframe(df[df['is_lapsed']][['pledge_id', 'donor_name', 'frequency', 'status', 'latest_gift_date', 'days_since_gift']], width="stretch")
+    st.dataframe(df[df['is_lapsed']][['pledge_id', 'donor_name', 'frequency', 'status', 'latest_gift_date', 'days_since_gift']], width="stretch", hide_index=True)
 
 with st.expander(f"View {plural(summary.past_end, 'Pledge')} Past End Date"):
     st.markdown(f"These pledges have an `end_date` prior to the {REFERENCE_DATE_TEXT} reference date.")
-    st.dataframe(df[df['is_past_end']][['pledge_id', 'donor_name', 'clean_end_date', 'status']], width="stretch")
+    st.dataframe(df[df['is_past_end']][['pledge_id', 'donor_name', 'clean_end_date', 'status']], width="stretch", hide_index=True)
 
 with st.expander(f"View {plural(summary.paused, 'Paused Pledge')}"):
-    st.dataframe(df[df['is_paused']][['pledge_id', 'donor_name', 'status']], width="stretch")
+    st.dataframe(df[df['is_paused']][['pledge_id', 'donor_name', 'status']], width="stretch", hide_index=True)
 
 with st.expander(f"View {plural(summary.unparseable, 'Unparseable Pledge')}"):
     st.markdown("These rows contain critical formatting errors (negative amounts, missing dates, unknown frequencies, or unknown currencies) and cannot be calculated.")
-    st.dataframe(df[df['is_unparseable']][['pledge_id', 'donor_name', 'amount', 'currency', 'frequency', 'start_date']], width="stretch")
+    st.dataframe(df[df['is_unparseable']][['pledge_id', 'donor_name', 'amount', 'currency', 'frequency', 'start_date']], width="stretch", hide_index=True)
 
 with st.expander(
     f"View {plural(summary.unparseable_gifts, 'Unparseable Gift')} & {plural(summary.orphaned_gifts, 'Orphaned Gift')}"
 ):
     st.markdown("**Unparseable Gifts** (Missing amount or date)")
-    st.dataframe(unparseable_gifts[['gift_id', 'pledge_id', 'amount', 'date']], width="stretch")
+    st.dataframe(unparseable_gifts[['gift_id', 'pledge_id', 'amount', 'date']], width="stretch", hide_index=True)
     st.markdown("**Orphaned Gifts** (The `pledge_id` does not exist in the master pledge ledger)")
-    st.dataframe(orphaned[['gift_id', 'pledge_id', 'amount', 'date']], width="stretch")
+    st.dataframe(orphaned[['gift_id', 'pledge_id', 'amount', 'date']], width="stretch", hide_index=True)
 
 st.divider()
 
 # TIER 5: MAIN LEDGER EXPLORER
 st.write("### 🔍 Complete Audited Ledger")
 st.markdown(f"The master table of all {summary.pledge_rows} pledges and their final calculated status.")
-st.dataframe(df[['pledge_id', 'donor_name', 'amount', 'currency', 'frequency', 'status', 'days_since_gift', 'is_included']], width="stretch")
+st.dataframe(df[['pledge_id', 'donor_name', 'amount', 'currency', 'frequency', 'status', 'days_since_gift', 'is_included']], width="stretch", hide_index=True)
 
 st.divider()
 
@@ -148,8 +148,8 @@ st.divider()
 st.write("### 📎 Appendix: Source Files & Methodology")
 st.markdown("Reference the raw data exactly as it was imported prior to formatting and reconciliation.")
 with st.expander(f"Raw {lg.PLEDGES_SHEET} File"):
-    st.dataframe(raw_pledges, width="stretch")
+    st.dataframe(raw_pledges, width="stretch", hide_index=True)
 with st.expander(f"Raw {lg.GIFTS_SHEET} File"):
-    st.dataframe(raw_gifts, width="stretch")
+    st.dataframe(raw_gifts, width="stretch", hide_index=True)
 with st.expander("Business Rules & Exchange Rates Applied"):
     st.markdown(lg.methodology_markdown())
