@@ -100,15 +100,22 @@ def parse_amount(val) -> float:
         return float("nan")
 
 
+_DAY_FIRST_DASHES = re.compile(r"\d{1,2}-\d{1,2}-\d{4}")
+
+
 def parse_date(val) -> pd.Timestamp:
     """Parse a messy date into a Timestamp, or NaT.
 
-    Ambiguous numeric dates are read month first ("01/09/25" is 9 Jan 2025).
-    When the first number cannot be a month ("20-04-2026") it is read day
-    first. Impossible dates ("31/02/2025") become NaT.
+    C_Rules lists the accepted formats for 1 September 2026 as 2026-09-01,
+    09/01/26, September 1, 2026, 01-09-2026 and 09/01/2026, and says an
+    ambiguous date uses the listed format. So dashes are day first
+    ("10-06-2026" is 10 June) and slashes are month first ("09/01/26" is
+    1 September). Impossible dates ("31/02/2025", "31-02-2025") become NaT.
     """
     if val is None or (not isinstance(val, str) and pd.isna(val)):
         return pd.NaT
+    if isinstance(val, str) and _DAY_FIRST_DASHES.fullmatch(val.strip()):
+        return pd.to_datetime(val.strip(), format="%d-%m-%Y", errors="coerce")
     with warnings.catch_warnings():
         # The day-first fallback is intended; silence pandas' notice about it.
         warnings.filterwarnings("ignore", message="Parsing dates in", category=UserWarning)
