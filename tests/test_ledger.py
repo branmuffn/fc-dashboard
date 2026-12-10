@@ -20,13 +20,29 @@ def test_negative_blank_and_text_amounts_are_unparseable(raw):
     assert math.isnan(lg.parse_amount(raw))
 
 
-@pytest.mark.parametrize("raw", ["2026-09-01", "09/01/26", "September 1, 2026", "09/01/2026"])
+@pytest.mark.parametrize("raw", ["2026-09-01", "09/01/26", "September 1, 2026", "01-09-2026", "09/01/2026"])
 def test_dates_in_listed_formats(raw):
+    # all five formats C_Rules lists for 1 September 2026
     assert lg.parse_date(raw) == pd.Timestamp("2026-09-01")
 
 
-def test_impossible_date_is_unparseable():
-    assert pd.isna(lg.parse_date("31/02/2025"))
+@pytest.mark.parametrize("raw, expected", [("10-06-2026", "2026-06-10"), ("04-02-2026", "2026-02-04"),
+                                           ("20-04-2026", "2026-04-20"), ("06/10/2026", "2026-06-10")])
+def test_dashes_are_day_first_and_slashes_month_first(raw, expected):
+    assert lg.parse_date(raw) == pd.Timestamp(expected)
+
+
+@pytest.mark.parametrize("raw", ["31/02/2025", "31-02-2025"])
+def test_impossible_date_is_unparseable(raw):
+    assert pd.isna(lg.parse_date(raw))
+
+
+def test_no_gift_is_dated_after_the_reference_date():
+    # a misread day-first date (10-06-2026 read as 6 October) showed up as a gift
+    # from the future: "days since gift" was -35 and -67 for two pledges
+    _, raw_gifts = lg.read_workbook(lg.ORIGINAL_DATA_PATH)
+    dates = lg.clean_gifts(raw_gifts)["clean_date"].dropna()
+    assert (dates <= lg.REFERENCE_DATE).all()
 
 
 def test_frequency_is_case_insensitive():
