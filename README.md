@@ -68,6 +68,9 @@ I used Gemini to assist with generating the boilerplate Pandas data wrangling an
 Later cleanup (Nov 2026, with Claude Code): logic moved into `ledger.py` with tests, unknown currencies now flagged
 instead of counting as $0, dependencies pinned, and the challenge's brief and answer sheets removed from the repo. Tables hide pandas'
 row numbers and the breakdown table fits a phone screen (Nov 27).
+Dec 2026: plainer top numbers (committed support, gap to goal, pledges counted, support lost), one short
+"Where the 50 pledges went" table, a Result column in the ledger, plain column names and formats, and the lapse
+rule written where it is used.
 
 ## License
 MIT. See `LICENSE`. The data file is Frontier Commons' sample data and is not covered by the license.
