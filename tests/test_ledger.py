@@ -78,3 +78,70 @@ def test_every_row_is_accounted_for():
     s = lg.summarize(result, gift_rows=len(raw_gifts))
     assert s.included + s.lapsed + s.paused + s.past_end + s.unparseable == s.pledge_rows == len(raw_pledges)
     assert s.total_support > 0
+
+
+# ---------- Summary numbers and plain-words helpers shown on the dashboard ----------
+def _sample_summary() -> lg.Summary:
+    raw_pledges, raw_gifts = lg.read_workbook(lg.ORIGINAL_DATA_PATH)
+    result = lg.reconcile(lg.clean_pledges(raw_pledges), lg.clean_gifts(raw_gifts))
+    return lg.summarize(result, gift_rows=len(raw_gifts))
+
+
+def _summary(**overrides) -> lg.Summary:
+    values = dict(pledge_rows=10, gift_rows=20, included=4, lapsed=3, paused=1, past_end=1, unparseable=1,
+                  unparseable_gifts=1, orphaned_gifts=2, total_support=6000.0, lapsed_value=300.0,
+                  paused_value=50.0, past_end_value=25.0, goal=7500)
+    values.update(overrides)
+    return lg.Summary(**values)
+
+
+def test_top_numbers_from_the_sample_data():
+    s = _sample_summary()
+    assert lg.format_usd(s.total_support, cents=False) == "$5,382"
+    assert lg.goal_progress_text(s) == "72% of $7,500 goal, $2,118 short"
+    assert (s.included, s.pledge_rows) == (24, 50)
+    assert lg.format_usd(s.lost_value, cents=False) == "$3,602"
+
+
+def test_gap_and_progress_when_goal_is_met():
+    s = _summary(total_support=8000.0)
+    assert s.gap_to_goal == 0
+    assert s.goal_fraction == 1.0
+    assert lg.goal_progress_text(s) == "107% of $7,500 goal, goal met"
+
+
+def test_lost_value_leaves_out_unparseable():
+    assert _summary().lost_value == pytest.approx(375.0)
+
+
+def test_outcome_rows_add_up_to_every_pledge():
+    s = _sample_summary()
+    rows = lg.outcome_rows(s)
+    assert [r[0] for r in rows] == ["Included", "Lapsed", "Paused", "Past end date", "Unparseable", "Total"]
+    assert sum(count for _, count, _ in rows[:-1]) == rows[-1][1] == s.pledge_rows
+    known = [value for _, _, value in rows[:-1] if value is not None]
+    assert rows[-1][2] == pytest.approx(sum(known))
+
+
+def test_unparseable_shows_unknown_not_zero():
+    table = lg.outcome_table(_summary())
+    by_result = dict(zip(table["Result"], table["Per month (USD)"]))
+    assert by_result["Unparseable"] == "Unknown"
+    assert by_result["Lapsed"] == "$300.00"
+    assert by_result["Total"] == "At least $6,375.00"
+    no_unparseable = lg.outcome_table(_summary(unparseable=0, included=5))
+    assert dict(zip(no_unparseable["Result"], no_unparseable["Per month (USD)"]))["Total"] == "$6,375.00"
+
+
+def test_lapse_rule_text_follows_the_constants():
+    text = lg.lapse_rule_text()
+    assert text.startswith("No gift in the last 90 days for monthly pledges, 150 for quarterly")
+    for freq, days in lg.LAPSE_THRESHOLD_DAYS.items():
+        assert f"{days} " in text and freq in text
+
+
+def test_gift_checks_sentence_uses_plain_words_and_plurals():
+    text = lg.gift_checks_sentence(_summary(unparseable_gifts=2, orphaned_gifts=1))
+    assert "2 gift rows were unparseable" in text
+    assert "1 orphaned gift was found" in text
+    assert lg.ORPHANED_MEANING in text

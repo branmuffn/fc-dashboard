@@ -287,6 +287,24 @@ class Summary:
     def percent_goal(self) -> float:
         return self.total_support / self.goal * 100
 
+    @property
+    def goal_fraction(self) -> float:
+        """Share of the goal reached, from 0 to 1 (capped at 1 for a progress bar)."""
+        return max(0.0, min(self.total_support / self.goal, 1.0))
+
+    @property
+    def gap_to_goal(self) -> float:
+        """Dollars per month still missing to reach the goal (0 when the goal is met)."""
+        return max(self.goal - self.total_support, 0.0)
+
+    @property
+    def lost_value(self) -> float:
+        """Monthly support lost to lapsed, paused and past-end pledges.
+
+        Unparseable pledges are not in this number: their value is unknown.
+        """
+        return self.lapsed_value + self.paused_value + self.past_end_value
+
 
 def summarize(result: Reconciliation, gift_rows: int, goal: float = GOAL_MONTHLY_USD) -> Summary:
     df = result.ledger
@@ -324,6 +342,85 @@ def plural(count: int, singular: str, plural_form: str | None = None) -> str:
 def format_goal_short(goal: float = GOAL_MONTHLY_USD) -> str:
     """7500 -> "$7.5k"."""
     return f"${goal / 1000:g}k"
+
+
+def format_usd(value: float, cents: bool = True) -> str:
+    """5382.333 -> "$5,382.33" (or "$5,382" with cents=False)."""
+    return f"${value:,.2f}" if cents else f"${value:,.0f}"
+
+
+# Plain meanings, shown next to the words where they appear on the page.
+UNPARSEABLE_MEANING = "the amount, date, frequency or currency could not be read"
+ORPHANED_MEANING = "a gift for a pledge ID that is not on file"
+UNKNOWN_VALUE = "Unknown"
+
+
+def lapse_rule_text() -> str:
+    """The lapse windows in one plain sentence, generated from LAPSE_THRESHOLD_DAYS.
+
+    "No gift in the last 90 days for monthly pledges, 150 for quarterly, ..."
+    """
+    (first_freq, first_days), *rest = LAPSE_THRESHOLD_DAYS.items()
+    parts = [f"{first_days} days for {first_freq} pledges"]
+    parts += [f"{days} for {freq}" for freq, days in rest]
+    listed = parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + f" and {parts[-1]}"
+    return f"No gift in the last {listed}, or no gift at all."
+
+
+def goal_progress_text(summary: "Summary") -> str:
+    """ "72% of $7,500 goal, $2,118 short" (or "..., goal met" once it is reached)."""
+    head = f"{summary.percent_goal:.0f}% of {format_usd(summary.goal, cents=False)} goal"
+    if summary.gap_to_goal > 0:
+        return f"{head}, {format_usd(summary.gap_to_goal, cents=False)} short"
+    return f"{head}, goal met"
+
+
+def outcome_rows(summary: "Summary") -> list[tuple[str, int, float | None]]:
+    """Where the pledges went: (result, pledges, per month in USD or None if unknown).
+
+    Included first, then the four reasons, then a Total row. The counts add up
+    to every pledge row. Unparseable pledges have no usable value (None), so
+    the total per month only adds the known values.
+    """
+    rows: list[tuple[str, int, float | None]] = [
+        (STATUS_INCLUDED, summary.included, summary.total_support),
+        (STATUS_LAPSED, summary.lapsed, summary.lapsed_value),
+        (STATUS_PAUSED, summary.paused, summary.paused_value),
+        (STATUS_PAST_END, summary.past_end, summary.past_end_value),
+        (STATUS_UNPARSEABLE, summary.unparseable, None),
+    ]
+    total_count = sum(count for _, count, _ in rows)
+    total_value = sum(value for _, _, value in rows if value is not None)
+    rows.append(("Total", total_count, total_value))
+    return rows
+
+
+def outcome_table(summary: "Summary") -> pd.DataFrame:
+    """outcome_rows as a display table with dollar text and "Unknown" for unknown values."""
+    records = []
+    for result, count, value in outcome_rows(summary):
+        if value is None:
+            money = UNKNOWN_VALUE
+        elif result == "Total" and summary.unparseable:
+            money = f"At least {format_usd(value)}"
+        else:
+            money = format_usd(value)
+        records.append({"Result": result, "Pledges": count, "Per month (USD)": money})
+    return pd.DataFrame(records)
+
+
+def gift_checks_sentence(summary: "Summary") -> str:
+    """The two gift checks in one plain sentence."""
+
+    def was(count: int) -> str:
+        return "was" if count == 1 else "were"
+
+    return (
+        f"Gift checks: {plural(summary.unparseable_gifts, 'gift row')} "
+        f"{was(summary.unparseable_gifts)} unparseable (no valid amount or date), and "
+        f"{plural(summary.orphaned_gifts, 'orphaned gift')} {was(summary.orphaned_gifts)} found "
+        f"(orphaned means {ORPHANED_MEANING}). Both are listed below, not dropped."
+    )
 
 
 def _frequency_label(freq: str) -> str:
