@@ -37,6 +37,37 @@ summary = lg.summarize(result, gift_rows=len(df_gifts))
 # ==========================================
 # PHASE 4: UI DASHBOARD
 # ==========================================
+DATE_FORMAT = "MMM D, YYYY"
+
+# Plain column names and formats, used by every table except the raw Appendix files.
+COLUMNS = {
+    "pledge_id": st.column_config.TextColumn("Pledge"),
+    "gift_id": st.column_config.TextColumn("Gift"),
+    "donor_name": st.column_config.TextColumn("Donor"),
+    "ledger_status": st.column_config.TextColumn("Result"),
+    "status": st.column_config.TextColumn("Status in system"),
+    "monthly_usd": st.column_config.NumberColumn("Per month (USD)", format="$%.2f"),
+    "days_since_gift": st.column_config.NumberColumn("Days since last gift", format="%d"),
+    "latest_gift_date": st.column_config.DateColumn("Last gift", format=DATE_FORMAT),
+    "clean_end_date": st.column_config.DateColumn("End date", format=DATE_FORMAT),
+    "frequency": st.column_config.TextColumn("Frequency"),
+    "currency": st.column_config.TextColumn("Currency"),
+    "amount": st.column_config.TextColumn("Amount as entered"),
+    "start_date": st.column_config.TextColumn("Start date as entered"),
+    "date": st.column_config.TextColumn("Date as entered"),
+}
+
+
+def show_table(frame: pd.DataFrame, columns: list[str]) -> None:
+    """Show the chosen columns, in this order, with their plain names and formats."""
+    st.dataframe(
+        frame[columns],
+        column_config={name: COLUMNS[name] for name in columns},
+        width="stretch",
+        hide_index=True,
+    )
+
+
 # TIER 1: EXECUTIVE HEADER & KPIS
 st.title("📊 Support Ledger Reconciliation Dashboard")
 st.markdown(
@@ -45,108 +76,103 @@ st.markdown(
 )
 
 col1, col2, col3, col4 = st.columns(4)
-col1.metric("Valid Monthly Support", f"${summary.total_support:,.2f}")
-col2.metric(f"Goal Progress ({lg.format_goal_short()})", f"{summary.percent_goal:.1f}%")
-col3.metric("Excluded Pledges", f"{summary.excluded}")
-col4.metric("Orphaned Gifts", f"{summary.orphaned_gifts}")
-
-st.divider()
-
-# TIER 2: AUDIT CHECKLIST
-st.write("### ✅ Ledger Audit Results")
-st.markdown(
-    "*The methodology relies on actual gift history rather than the stated system status, "
-    "which is highly unreliable.*"
+col1.metric("Committed monthly support", lg.format_usd(summary.total_support, cents=False))
+col2.metric("Goal progress", f"{summary.percent_goal:.0f}%")
+col2.progress(summary.goal_fraction, text=lg.goal_progress_text(summary))
+col3.metric("Pledges counted", f"{summary.included} of {summary.pledge_rows}")
+col4.metric(
+    "Support lost per month",
+    lg.format_usd(summary.lost_value, cents=False),
+    help="Lapsed, paused and past-end pledges. Unparseable pledges are not in this number: their value is unknown.",
 )
 
-col1, col2, col3 = st.columns(3)
-with col1:
-    st.markdown("**File Totals**")
-    st.metric(f"Rows in {lg.PLEDGES_SHEET}", summary.pledge_rows)
-    st.metric(f"Rows in {lg.GIFTS_SHEET}", summary.gift_rows)
-
-with col2:
-    st.markdown("**Pledge Breakdown**")
-    st.metric("Pledges counted toward committed support", summary.included)
-    st.metric("Pledges excluded as lapsed", summary.lapsed, help="Lapsed based on time-decay rules from last gift date.")
-    st.metric("Pledges excluded as paused", summary.paused)
-    st.metric("Pledges excluded as past end date", summary.past_end)
-    st.metric("Pledge rows unparseable", summary.unparseable, help="Missing amounts, invalid formats, or unknown currencies.")
-
-with col3:
-    st.markdown("**Gift Anomalies**")
-    st.metric("Gift rows unparseable", summary.unparseable_gifts, help="Gifts lacking a valid date or amount.")
-    st.metric("Gift rows orphaned (pledge_id not found)", summary.orphaned_gifts, help="Gifts tied to a pledge ID not found in the master list.")
-
 st.divider()
 
-# TIER 3: UNREALIZED SUPPORT BREAKDOWN
-st.write("### 🚨 Unrealized Support Breakdown")
-goal_text = f"${lg.GOAL_MONTHLY_USD:,.0f}"
+# TIER 2: WHERE THE PLEDGES WENT
+st.write(f"### 🚨 Where the {summary.pledge_rows} pledges went")
+goal_text = lg.format_usd(lg.GOAL_MONTHLY_USD, cents=False)
 if summary.total_support < lg.GOAL_MONTHLY_USD:
     lead = f"**Why aren't we hitting the {goal_text} goal?**"
 else:
     lead = f"**The {goal_text} goal is met, but support is still leaking.**"
 st.markdown(
-    f"{lead} Many pledges marked 'active' in the system have stopped giving. "
-    "This table isolates the lost monthly revenue based on the strict exclusion rules."
+    f"{lead} Many pledges marked 'active' in the system have stopped giving, so each pledge "
+    "is judged by its actual gift history, not its system status, and counted once."
 )
+st.dataframe(
+    lg.outcome_table(summary),
+    column_config={
+        "Result": st.column_config.TextColumn("Result"),
+        "Pledges": st.column_config.NumberColumn("Pledges", format="%d"),
+        "Per month (USD)": st.column_config.TextColumn("Per month (USD)"),
+    },
+    width="stretch",
+    hide_index=True,
+)
+st.caption(
+    f"**{lg.STATUS_LAPSED}:** {lg.lapse_rule_text()} "
+    f"**{lg.STATUS_UNPARSEABLE}:** {lg.UNPARSEABLE_MEANING}, so the value is unknown."
+)
+st.markdown(lg.gift_checks_sentence(summary))
 
-leakage_data = {
-    "Reason": ["Lapsed (No Recent Gift)", "Paused Status", "Past End Date", "Unparseable Data"],
-    "Pledges": [summary.lapsed, summary.paused, summary.past_end, summary.unparseable],
-    "Lost per month (USD)": [
-        summary.lapsed_value,
-        summary.paused_value,
-        summary.past_end_value,
-        0,  # Unparseable records have no mathable value
-    ],
-}
-st.dataframe(pd.DataFrame(leakage_data).style.format({"Lost per month (USD)": "${:,.2f}"}), width="stretch", hide_index=True)
-
-# TIER 4: DRILL-DOWN INVESTIGATION VIEWS
+# TIER 3: DRILL-DOWN INVESTIGATION VIEWS
 st.write("### 🔬 Investigate Anomalies")
-st.markdown("Expand the sections below to see the exact rows triggering these statuses.")
+st.markdown("Expand the sections below to see the exact rows behind each result.")
 
-with st.expander(f"View {plural(summary.included, 'Included Pledge')} (Valid Support)"):
-    st.markdown("These pledges are active, parseable, have not passed their end date, and have a recent gift according to their frequency rules.")
-    st.dataframe(df[df['is_included']][['pledge_id', 'donor_name', 'amount', 'currency', 'frequency', 'monthly_usd', 'days_since_gift']], width="stretch", hide_index=True)
+with st.expander(f"View {plural(summary.included, 'Included Pledge')} (counted toward support)"):
+    st.markdown("These pledges are readable, have not passed their end date, are not paused, and have a recent gift for their frequency.")
+    show_table(df[df["is_included"]], ["pledge_id", "donor_name", "monthly_usd", "frequency", "days_since_gift", "amount", "currency"])
 
 with st.expander(f"View {plural(summary.lapsed, 'Lapsed Pledge')} (No Recent Gift)"):
-    st.markdown("These pledges are technically active, but haven't given a gift within their expected frequency window.")
-    st.dataframe(df[df['is_lapsed']][['pledge_id', 'donor_name', 'frequency', 'status', 'latest_gift_date', 'days_since_gift']], width="stretch", hide_index=True)
+    st.markdown(
+        "These pledges are marked active in the system, but have no recent gift for their frequency. "
+        f"The rule: {lg.lapse_rule_text()}"
+    )
+    show_table(df[df["is_lapsed"]], ["pledge_id", "donor_name", "monthly_usd", "frequency", "latest_gift_date", "days_since_gift", "status"])
 
 with st.expander(f"View {plural(summary.past_end, 'Pledge')} Past End Date"):
-    st.markdown(f"These pledges have an `end_date` prior to the {REFERENCE_DATE_TEXT} reference date.")
-    st.dataframe(df[df['is_past_end']][['pledge_id', 'donor_name', 'clean_end_date', 'status']], width="stretch", hide_index=True)
+    st.markdown(f"These pledges have an end date before the {REFERENCE_DATE_TEXT} reference date.")
+    show_table(df[df["is_past_end"]], ["pledge_id", "donor_name", "monthly_usd", "clean_end_date", "status"])
 
 with st.expander(f"View {plural(summary.paused, 'Paused Pledge')}"):
-    st.dataframe(df[df['is_paused']][['pledge_id', 'donor_name', 'status']], width="stretch", hide_index=True)
+    st.markdown("These pledges are marked paused in the system.")
+    show_table(df[df["is_paused"]], ["pledge_id", "donor_name", "monthly_usd", "status"])
 
 with st.expander(f"View {plural(summary.unparseable, 'Unparseable Pledge')}"):
-    st.markdown("These rows contain critical formatting errors (negative amounts, missing dates, unknown frequencies, or unknown currencies) and cannot be calculated.")
-    st.dataframe(df[df['is_unparseable']][['pledge_id', 'donor_name', 'amount', 'currency', 'frequency', 'start_date']], width="stretch", hide_index=True)
+    st.markdown(f"Unparseable means {lg.UNPARSEABLE_MEANING}, so the monthly value of these pledges is unknown.")
+    show_table(df[df["is_unparseable"]], ["pledge_id", "donor_name", "amount", "currency", "frequency", "start_date"])
 
 with st.expander(
     f"View {plural(summary.unparseable_gifts, 'Unparseable Gift')} & {plural(summary.orphaned_gifts, 'Orphaned Gift')}"
 ):
-    st.markdown("**Unparseable Gifts** (Missing amount or date)")
-    st.dataframe(unparseable_gifts[['gift_id', 'pledge_id', 'amount', 'date']], width="stretch", hide_index=True)
-    st.markdown("**Orphaned Gifts** (The `pledge_id` does not exist in the master pledge ledger)")
-    st.dataframe(orphaned[['gift_id', 'pledge_id', 'amount', 'date']], width="stretch", hide_index=True)
+    st.markdown("**Unparseable gifts** (no valid amount or date)")
+    show_table(unparseable_gifts, ["gift_id", "pledge_id", "amount", "date"])
+    st.markdown(f"**Orphaned gifts** ({lg.ORPHANED_MEANING})")
+    show_table(orphaned, ["gift_id", "pledge_id", "amount", "date"])
 
 st.divider()
 
-# TIER 5: MAIN LEDGER EXPLORER
+# TIER 4: MAIN LEDGER EXPLORER
 st.write("### 🔍 Complete Audited Ledger")
-st.markdown(f"The master table of all {summary.pledge_rows} pledges and their final calculated status.")
-st.dataframe(df[['pledge_id', 'donor_name', 'amount', 'currency', 'frequency', 'status', 'days_since_gift', 'is_included']], width="stretch", hide_index=True)
+st.markdown(
+    f"The master table of all {summary.pledge_rows} pledges. **Result** is the outcome of this audit; "
+    "**Status in system** is what the system says, which is often out of date."
+)
+# An unparseable pledge has no usable monthly value, so show it blank (as "Unknown" above).
+ledger_view = df.assign(monthly_usd=df["monthly_usd"].where(~df["is_unparseable"]))
+show_table(
+    ledger_view,
+    ["pledge_id", "donor_name", "ledger_status", "monthly_usd", "frequency", "days_since_gift", "status", "amount", "currency"],
+)
 
 st.divider()
 
-# TIER 6: APPENDIX
+# TIER 5: APPENDIX
 st.write("### 📎 Appendix: Source Files & Methodology")
-st.markdown("Reference the raw data exactly as it was imported prior to formatting and reconciliation.")
+st.markdown(
+    "Reference the raw data exactly as it was imported prior to formatting and reconciliation. "
+    f"Rows in the file: {summary.pledge_rows} in {lg.PLEDGES_SHEET}, {summary.gift_rows} in {lg.GIFTS_SHEET}."
+)
 with st.expander(f"Raw {lg.PLEDGES_SHEET} File"):
     st.dataframe(raw_pledges, width="stretch", hide_index=True)
 with st.expander(f"Raw {lg.GIFTS_SHEET} File"):
