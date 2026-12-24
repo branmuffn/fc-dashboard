@@ -85,7 +85,9 @@ def parse_amount(val) -> float:
     text = _clean_text(val)
     if text is None:
         return float("nan")
-    if text.startswith("(") or text.startswith("-"):
+    # A minus or a bracket right before the number, also after the currency sign: "-200", "$-200", "$(200.00)".
+    # It also keeps a range ("10-20") from being read as one big number (1020).
+    if text.startswith(("(", "-")) or re.search(r"[-\u2212(]\s*[^\w\s]?\s*\d", text):
         return float("nan")
     text = re.sub(r"[^\d\.,]", "", text)
     if not text:
@@ -113,6 +115,8 @@ def parse_date(val) -> pd.Timestamp:
     1 September). Impossible dates ("31/02/2025", "31-02-2025") become NaT.
     """
     if val is None or (not isinstance(val, str) and pd.isna(val)):
+        return pd.NaT
+    if isinstance(val, (int, float)):  # a bare number is not a date (pandas would read 45000 as 1 January 1970)
         return pd.NaT
     if isinstance(val, str) and _DAY_FIRST_DASHES.fullmatch(val.strip()):
         return pd.to_datetime(val.strip(), format="%d-%m-%Y", errors="coerce")

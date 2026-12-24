@@ -18,6 +18,8 @@ def test_amounts_in_every_listed_format_read_as_1200(raw):
 @pytest.mark.parametrize("raw", ["(200.00)", "-200", "", None, "abc"])
 def test_negative_blank_and_text_amounts_are_unparseable(raw):
     assert math.isnan(lg.parse_amount(raw))
+    for odd in ("$-200", "$(200.00)", "-$200", "10-20"):
+        assert math.isnan(lg.parse_amount(odd)), odd
 
 
 @pytest.mark.parametrize("raw", ["2026-09-01", "09/01/26", "September 1, 2026", "01-09-2026", "09/01/2026"])
@@ -35,6 +37,7 @@ def test_dashes_are_day_first_and_slashes_month_first(raw, expected):
 @pytest.mark.parametrize("raw", ["31/02/2025", "31-02-2025"])
 def test_impossible_date_is_unparseable(raw):
     assert pd.isna(lg.parse_date(raw))
+    assert pd.isna(lg.parse_date(45000))
 
 
 def test_no_gift_is_dated_after_the_reference_date():
