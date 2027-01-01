@@ -92,6 +92,8 @@ def parse_amount(val) -> float:
     text = re.sub(r"[^\d\.,]", "", text)
     if not text:
         return float("nan")
+    if re.fullmatch(r"[1-9]\d{0,2}(\.\d{3})+", text):  # "1.200" is twelve hundred written the European way, like "1,200"
+        text = text.replace(".", "")
     if re.search(r"\.\d{3},\d{2}$", text) or re.search(r",\d{1,2}$", text):
         text = text.replace(".", "").replace(",", ".")
     else:
@@ -235,6 +237,7 @@ def reconcile(
     df["is_unparseable"] = (
         df["clean_amount"].isna()
         | df["clean_start_date"].isna()
+        | (df["end_date"].map(_clean_text).notna() & df["clean_end_date"].isna())  # an end date nobody can read
         | ~df["frequency"].isin(list(FREQUENCY_MULTIPLIERS))
         | df["is_unknown_currency"]
     )

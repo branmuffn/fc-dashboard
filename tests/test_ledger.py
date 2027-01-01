@@ -148,3 +148,24 @@ def test_gift_checks_sentence_uses_plain_words_and_plurals():
     assert "2 gift rows were unparseable" in text
     assert "1 orphaned gift was found" in text
     assert lg.ORPHANED_MEANING in text
+
+
+def test_european_thousands_without_cents():
+    assert lg.parse_amount("1.200") == 1200
+    assert lg.parse_amount("$1.200.000") == 1_200_000
+    assert lg.parse_amount("1200.00") == 1200
+    assert lg.parse_amount("1.5") == 1.5
+    assert lg.parse_amount("0.125") == 0.125
+
+
+def test_an_end_date_nobody_can_read_is_unparseable_not_running():
+    raw_pledges, raw_gifts = lg.read_workbook(lg.ORIGINAL_DATA_PATH)
+    gifts = lg.clean_gifts(raw_gifts)
+    before = lg.reconcile(lg.clean_pledges(raw_pledges), gifts).ledger
+    row = before.index[(before["ledger_status"] == lg.STATUS_INCLUDED) & before["end_date"].isna()][0]
+    pledge = before.loc[row, "pledge_id"]
+    raw_pledges["end_date"] = raw_pledges["end_date"].astype(object)
+    raw_pledges.loc[raw_pledges["pledge_id"] == pledge, "end_date"] = "31/02/2025"
+    after = lg.reconcile(lg.clean_pledges(raw_pledges), gifts).ledger
+    assert after.loc[after["pledge_id"] == pledge, "ledger_status"].tolist() == [lg.STATUS_UNPARSEABLE]
+    assert (after["ledger_status"] != before["ledger_status"]).sum() == 1  # empty end dates stay as they were
