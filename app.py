@@ -145,7 +145,7 @@ with st.expander(f"View {plural(summary.unparseable, 'Unparseable Pledge')}"):
 with st.expander(
     f"View {plural(summary.unparseable_gifts, 'Unparseable Gift')} & {plural(summary.orphaned_gifts, 'Orphaned Gift')}"
 ):
-    st.markdown("**Unparseable gifts** (no valid amount or date)")
+    st.markdown(f"**Unparseable gifts** ({lg.UNPARSEABLE_GIFT_MEANING})")
     show_table(unparseable_gifts, ["gift_id", "pledge_id", "amount", "date"])
     st.markdown(f"**Orphaned gifts** ({lg.ORPHANED_MEANING})")
     show_table(orphaned, ["gift_id", "pledge_id", "amount", "date"])

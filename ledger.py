@@ -210,7 +210,7 @@ def clean_gifts(raw: pd.DataFrame) -> pd.DataFrame:
 class Reconciliation:
     ledger: pd.DataFrame  # one row per pledge, with status flags
     orphaned_gifts: pd.DataFrame  # gifts whose pledge_id is not in the pledge list
-    unparseable_gifts: pd.DataFrame  # gifts missing a valid amount or date
+    unparseable_gifts: pd.DataFrame  # no valid amount or date, or dated after the report
 
 
 def reconcile(
@@ -360,6 +360,7 @@ def format_usd(value: float, cents: bool = True) -> str:
 
 # Plain meanings, shown next to the words where they appear on the page.
 UNPARSEABLE_MEANING = "the amount, date, frequency or currency could not be read"
+UNPARSEABLE_GIFT_MEANING = "no valid amount or date, or dated after the report"
 ORPHANED_MEANING = "a gift for a pledge ID that is not on file"
 UNKNOWN_VALUE = "Unknown"
 
@@ -426,7 +427,7 @@ def gift_checks_sentence(summary: "Summary") -> str:
 
     return (
         f"Gift checks: {plural(summary.unparseable_gifts, 'gift row')} "
-        f"{was(summary.unparseable_gifts)} unparseable (no valid amount or date), and "
+        f"{was(summary.unparseable_gifts)} unparseable ({UNPARSEABLE_GIFT_MEANING}), and "
         f"{plural(summary.orphaned_gifts, 'orphaned gift')} {was(summary.orphaned_gifts)} found "
         f"(orphaned means {ORPHANED_MEANING}). Both are listed below, not dropped."
     )
