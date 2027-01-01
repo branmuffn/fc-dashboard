@@ -87,7 +87,7 @@ def parse_amount(val) -> float:
         return float("nan")
     # A minus or a bracket right before the number, also after the currency sign: "-200", "$-200", "$(200.00)".
     # It also keeps a range ("10-20") from being read as one big number (1020).
-    if text.startswith(("(", "-")) or re.search(r"[-\u2212(]\s*[^\w\s]?\s*\d", text):
+    if text.startswith(("(", "-")) or re.search(r"[-\u2212(]\s*[^\w\s]?\s*\d", text) or re.search(r"\d\s*[-\u2212]$", text):  # also "200-"
         return float("nan")
     text = re.sub(r"[^\d\.,]", "", text)
     if not text:
@@ -217,7 +217,9 @@ def reconcile(
     pledges: pd.DataFrame, gifts: pd.DataFrame, reference_date: pd.Timestamp = REFERENCE_DATE
 ) -> Reconciliation:
     # 1. Latest valid gift per pledge
-    valid_gifts = gifts.dropna(subset=["clean_amount", "clean_date"])
+    # A date after the report date is a typing mistake (2028 for 2026): it can't prove that someone still gives
+    in_future = gifts["clean_date"] > reference_date
+    valid_gifts = gifts[~in_future].dropna(subset=["clean_amount", "clean_date"])
     latest_gifts = (
         valid_gifts.groupby("pledge_id")["clean_date"].max().rename("latest_gift_date").reset_index()
     )
@@ -264,7 +266,7 @@ def reconcile(
 
     # 5. Gift anomalies
     orphaned = gifts[~gifts["pledge_id"].isin(pledges["pledge_id"])]
-    unparseable_gifts = gifts[gifts["clean_amount"].isna() | gifts["clean_date"].isna()]
+    unparseable_gifts = gifts[gifts["clean_amount"].isna() | gifts["clean_date"].isna() | in_future]
 
     return Reconciliation(df, orphaned, unparseable_gifts)
 

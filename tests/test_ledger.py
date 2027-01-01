@@ -18,7 +18,7 @@ def test_amounts_in_every_listed_format_read_as_1200(raw):
 @pytest.mark.parametrize("raw", ["(200.00)", "-200", "", None, "abc"])
 def test_negative_blank_and_text_amounts_are_unparseable(raw):
     assert math.isnan(lg.parse_amount(raw))
-    for odd in ("$-200", "$(200.00)", "-$200", "10-20"):
+    for odd in ("$-200", "$(200.00)", "-$200", "10-20", "200-", "$200 -"):
         assert math.isnan(lg.parse_amount(odd)), odd
 
 
@@ -81,6 +81,52 @@ def test_every_row_is_accounted_for():
     s = lg.summarize(result, gift_rows=len(raw_gifts))
     assert s.included + s.lapsed + s.paused + s.past_end + s.unparseable == s.pledge_rows == len(raw_pledges)
     assert s.total_support > 0
+    # The gifts too: one that fits no pledge, or can't be read, stands in its list (the sample has both)
+    gifts = lg.clean_gifts(raw_gifts)
+    assert set(result.orphaned_gifts["gift_id"]) == set(gifts.loc[~gifts["pledge_id"].isin(raw_pledges["pledge_id"]), "gift_id"]) != set()
+    odd = gifts["clean_amount"].isna() | gifts["clean_date"].isna()
+    assert set(result.unparseable_gifts["gift_id"]) == set(gifts.loc[odd, "gift_id"]) != set()
+
+
+def _one(pledge=(), gift=()):
+    """One made-up monthly pledge with one gift of 10 days before the report date; change what the test is about."""
+    day = lg.REFERENCE_DATE - pd.Timedelta(days=10)
+    raw_p, raw_g = lg.read_workbook(lg.ORIGINAL_DATA_PATH)
+    ok = lg.reconcile(lg.clean_pledges(raw_p), lg.clean_gifts(raw_g)).ledger
+    first = ok[ok["is_included"] & ok["clean_end_date"].isna()].iloc[0]["pledge_id"]
+    p, g = raw_p[raw_p["pledge_id"] == first].head(1).astype(object), raw_g.head(1).astype(object)
+    p["frequency"] = "monthly"
+    g["pledge_id"], g["amount"], g["date"] = first, "50", day.strftime("%Y-%m-%d")
+    for k, v in dict(pledge).items():
+        p[k] = v
+    for k, v in dict(gift).items():
+        g[k] = v
+    result = lg.reconcile(lg.clean_pledges(p), lg.clean_gifts(g))
+    return result.ledger.iloc[0], result
+
+
+def test_a_gift_nobody_can_read_is_no_recent_gift():
+    assert _one()[0]["is_included"]
+    row, result = _one(gift={"amount": "a few"})
+    assert row["is_lapsed"] and len(result.unparseable_gifts) == 1
+
+
+def test_a_gift_after_the_report_date_is_listed_and_proves_nothing():
+    row, result = _one(gift={"date": (lg.REFERENCE_DATE + pd.Timedelta(days=487)).strftime("%Y-%m-%d")})
+    assert row["is_lapsed"] and len(result.unparseable_gifts) == 1
+
+
+def test_an_end_date_on_the_report_date_still_counts_and_past_end_comes_before_paused():
+    on, before = (lg.REFERENCE_DATE - pd.Timedelta(days=n) for n in (0, 1))
+    assert _one({"end_date": on.strftime("%Y-%m-%d")})[0]["is_included"]
+    row = _one({"end_date": before.strftime("%Y-%m-%d"), "status": "Paused"})[0]
+    assert row["is_past_end"] and not row["is_paused"] and row["ledger_status"] == lg.STATUS_PAST_END
+    assert _one({"status": "Paused"})[0]["ledger_status"] == lg.STATUS_PAUSED
+
+
+def test_the_rules_are_written_out():
+    text = lg.methodology_markdown()
+    assert lg.REFERENCE_DATE.strftime("%Y-%m-%d") in text and text.count("\n- ") >= 3
 
 
 # ---------- Summary numbers and plain-words helpers shown on the dashboard ----------
