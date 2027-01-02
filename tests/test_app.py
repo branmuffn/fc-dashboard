@@ -29,3 +29,14 @@ def test_where_the_pledges_went_table_comes_before_the_details(app):
     headings = [m.value for m in app.markdown if m.value.startswith("### ")]
     assert any("Where the 50 pledges went" in h for h in headings)
     assert not any("Ledger Audit Results" in h for h in headings)
+
+
+def test_every_list_has_as_many_rows_as_its_heading_says(app):
+    import re
+    seen = {}
+    for box in app.expander:
+        numbers = [int(n) for n in re.findall(r"(\d+) (?:\w+ )?(?:Pledge|Gift)", box.label)]
+        if numbers:
+            seen[box.label] = numbers
+            assert [len(table.value) for table in box.dataframe] == numbers, box.label
+    assert len(seen) == 6, seen

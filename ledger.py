@@ -48,6 +48,9 @@ LAPSE_THRESHOLD_DAYS = {
 PLEDGES_SHEET = "C_Pledges"
 GIFTS_SHEET = "C_Gifts"
 
+# What the system may say about a pledge; an empty cell counts as active. Any other word is listed, never guessed.
+KNOWN_STATUSES = ("active", "paused")
+
 # Waterfall order: each pledge gets the first status that applies.
 STATUS_UNPARSEABLE = "Unparseable"
 STATUS_PAST_END = "Past end date"
@@ -80,7 +83,7 @@ def parse_amount(val) -> float:
 
     Handles currency symbols, thousands separators and European decimal
     commas ("1.250,00", "25,00"). Negative or accounting-style "(200.00)"
-    amounts are treated as unparseable.
+    amounts and 0 are treated as unparseable.
     """
     text = _clean_text(val)
     if text is None:
@@ -88,6 +91,8 @@ def parse_amount(val) -> float:
     # A minus or a bracket right before the number, also after the currency sign: "-200", "$-200", "$(200.00)".
     # It also keeps a range ("10-20") from being read as one big number (1020).
     if text.startswith(("(", "-")) or re.search(r"[-\u2212(]\s*[^\w\s]?\s*\d", text) or re.search(r"\d\s*[-\u2212]$", text):  # also "200-"
+        return float("nan")
+    if re.search(r"\d\s*[^\W\d_]+\s*\d", text):  # "1e3", "10 or 20": letters between digits, not one number
         return float("nan")
     text = re.sub(r"[^\d\.,]", "", text)
     if not text:
@@ -99,7 +104,7 @@ def parse_amount(val) -> float:
     else:
         text = text.replace(",", "")
     try:
-        return float(text)
+        return float(text) or float("nan")  # an amount of 0 is no gift and no pledge
     except ValueError:  # e.g. "1.2.3"
         return float("nan")
 
@@ -242,6 +247,7 @@ def reconcile(
         | (df["end_date"].map(_clean_text).notna() & df["clean_end_date"].isna())  # an end date nobody can read
         | ~df["frequency"].isin(list(FREQUENCY_MULTIPLIERS))
         | df["is_unknown_currency"]
+        | ~df["status"].map(normalize_label).isin([None, *KNOWN_STATUSES])
     )
     df["is_past_end"] = (
         ~df["is_unparseable"]
@@ -359,7 +365,7 @@ def format_usd(value: float, cents: bool = True) -> str:
 
 
 # Plain meanings, shown next to the words where they appear on the page.
-UNPARSEABLE_MEANING = "the amount, date, frequency or currency could not be read"
+UNPARSEABLE_MEANING = "the amount, date, frequency, currency or status could not be read"
 UNPARSEABLE_GIFT_MEANING = "no valid amount or date, or dated after the report"
 ORPHANED_MEANING = "a gift for a pledge ID that is not on file"
 UNKNOWN_VALUE = "Unknown"

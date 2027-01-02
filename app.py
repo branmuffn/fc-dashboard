@@ -140,7 +140,7 @@ with st.expander(f"View {plural(summary.paused, 'Paused Pledge')}"):
 
 with st.expander(f"View {plural(summary.unparseable, 'Unparseable Pledge')}"):
     st.markdown(f"Unparseable means {lg.UNPARSEABLE_MEANING}, so the monthly value of these pledges is unknown.")
-    show_table(df[df["is_unparseable"]], ["pledge_id", "donor_name", "amount", "currency", "frequency", "start_date"])
+    show_table(df[df["is_unparseable"]], ["pledge_id", "donor_name", "amount", "currency", "frequency", "start_date", "status"])
 
 with st.expander(
     f"View {plural(summary.unparseable_gifts, 'Unparseable Gift')} & {plural(summary.orphaned_gifts, 'Orphaned Gift')}"

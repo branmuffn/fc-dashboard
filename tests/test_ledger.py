@@ -215,3 +215,19 @@ def test_an_end_date_nobody_can_read_is_unparseable_not_running():
     after = lg.reconcile(lg.clean_pledges(raw_pledges), gifts).ledger
     assert after.loc[after["pledge_id"] == pledge, "ledger_status"].tolist() == [lg.STATUS_UNPARSEABLE]
     assert (after["ledger_status"] != before["ledger_status"]).sum() == 1  # empty end dates stay as they were
+
+
+@pytest.mark.parametrize("raw", ["0", "$0.00", "0,00", 0, "1e3", "10 or 20", "1O0"])
+def test_zero_and_letters_between_digits_are_no_amount(raw):
+    assert math.isnan(lg.parse_amount(raw))
+    assert lg.parse_amount("USD 25.50") == 25.5 and lg.parse_amount("25 EUR") == 25
+
+
+@pytest.mark.parametrize("word, listed", [("Cancelled", True), ("pausd", True), (" Active ", False), (None, False), (float("nan"), False)])
+def test_a_status_nobody_knows_is_listed_not_counted(word, listed):
+    row = _one({"status": word})[0]
+    assert bool(row["is_unparseable"]) is listed and bool(row["is_included"]) is not listed
+
+
+def test_a_gift_of_zero_keeps_no_pledge_alive():
+    assert _one(gift={"amount": "0"})[0]["is_lapsed"]
